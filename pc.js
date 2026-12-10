@@ -82,36 +82,9 @@
   }
   const cancel = '<button type="button" class="btn" data-action="close">取消</button>';
   const submit = (name='确定') => `<button type="submit" class="btn primary">${name}</button>`;
-  /* 消息通知：铃铛 hover 即展开悬浮面板（对齐钉钉 / 企业微信 PC 的通知面板习惯）
-     决策点 2「发布工资条后是否推送到员工通知」在原型里的呈现方式 */
-  const pcNotices = [
-    {id:'n1',kind:'wage',title:'你的 10 月工资条已发放',desc:'张伟 发放了「2026年10月工资条」，仅你本人可见。',time:'10 分钟前',day:'今天',unread:true},
-    {id:'n2',kind:'revoke',title:'9 月工资条已撤回',desc:'负责人撤回了「2026年9月工资条」，如需重新发放请联系负责人。',time:'2 小时前',day:'今天',unread:true},
-    {id:'n3',kind:'group',title:'工作群新增 2 位成员',desc:'陈静、徐涛 已加入工作群。',time:'昨天 18:20',day:'更早',unread:false},
-    {id:'n4',kind:'relay',title:'周末团建接龙今天 18:00 截止',desc:'还有 3 位成员未填写。',time:'昨天 09:05',day:'更早',unread:false}
-  ];
-  const noticeIconName = {wage:'sheet',revoke:'undo',group:'users',relay:'send'};
-  function noticeItem(item) {
-    return `<button type="button" class="notice-item ${item.unread?'is-unread':''}" data-action="notice-open:${item.id}">`
-      +`<span class="notice-ico kind-${item.kind}">${icon(noticeIconName[item.kind]||'bell')}</span>`
-      +`<span class="notice-main"><b>${escape(item.title)}</b><small>${escape(item.desc)}</small><time>${escape(item.time)}</time></span>`
-      +(item.unread?'<i class="notice-dot" aria-label="未读"></i>':'')+'</button>';
-  }
+  /* 顶部铃铛：仅作为决策 01（发布工资条是否推送通知）的挂载点；通知列表面板已移除 */
   function noticePanel() {
-    const unread = pcNotices.filter(item=>item.unread).length;
-    const groups = ['今天','更早'];
-    const body = groups.map(day=>{
-      const list = pcNotices.filter(item=>item.day===day);
-      return list.length ? `<p class="notice-group">${day}</p>${list.map(noticeItem).join('')}` : '';
-    }).join('');
-    return `<div class="notice-wrap" data-notice-wrap>`
-      +`<button type="button" class="plain notice-bell" aria-haspopup="true" aria-label="消息通知${unread?'，'+unread+' 条未读':''}" data-action="notices">${icon('bell')}`
-      +(unread?`<i class="notice-badge">${unread>9?'9+':unread}</i>`:'')+'</button>'
-      +`<div class="notice-pop" role="dialog" aria-label="通知列表">`
-      +`<div class="notice-head"><b>通知</b><button type="button" class="notice-readall" data-action="notice-read-all"${unread?'':' disabled'}>${unread?'全部已读':'已全部读完'}</button></div>`
-      +`<div class="notice-body">${body}</div>`
-      +`<div class="notice-foot"><button type="button" data-action="notice-all">查看全部通知 ›</button></div>`
-      +'</div></div>';
+    return `<div class="notice-wrap"><span class="notice-bell" aria-hidden="true">${icon('bell')}</span></div>`;
   }
   function right(showService) {
     const account = `<button type="button" class="plain account" aria-haspopup="dialog" aria-label="打开个人中心" data-action="account"><span class="avatar">接</span><span class="account-name"><b>188****0000</b></span>${icon('chevron')}</button>`;
@@ -484,54 +457,6 @@
   handlers.set('close',()=>modal.close());
   handlers.set('service',()=>open('联系客服','<p class="muted">请通过接龙大师小程序联系在线客服。</p>'));
   handlers.set('mini',()=>open('小程序','<p class="muted">在微信中搜索「接龙大师」，打开小程序。</p>'));
-  /* 通知面板：hover 展开，点击铃铛可钉住；已读状态直接改 DOM，不整页重渲染 */
-  function noticeWrap(el) {return el?.closest('.notice-wrap') || document.querySelector('[data-notice-wrap]');}
-  function syncNoticeUI(wrap) {
-    if(!wrap) return;
-    const unread = pcNotices.filter(item=>item.unread).length;
-    wrap.querySelectorAll('.notice-item').forEach(node=>{
-      const id = node.dataset.action.split(':')[1];
-      const item = pcNotices.find(n=>n.id===id);
-      if(!item) return;
-      node.classList.toggle('is-unread',item.unread);
-      const dot = node.querySelector('.notice-dot');
-      if(item.unread && !dot) node.insertAdjacentHTML('beforeend','<i class="notice-dot" aria-label="未读"></i>');
-      if(!item.unread && dot) dot.remove();
-    });
-    const badge = wrap.querySelector('.notice-badge');
-    if(unread){ if(badge) badge.textContent = unread>9?'9+':String(unread); }
-    else if(badge) badge.remove();
-    const btn = wrap.querySelector('.notice-readall');
-    if(btn){ btn.textContent = unread?'全部已读':'已全部读完'; btn.disabled = !unread; }
-    const bell = wrap.querySelector('.notice-bell');
-    if(bell) bell.setAttribute('aria-label','消息通知'+(unread?'，'+unread+' 条未读':''));
-  }
-  handlers.set('notices',(_,el)=>{
-    const wrap = noticeWrap(el);
-    if(wrap) wrap.classList.toggle('is-pinned');
-  });
-  handlers.set('notice-read-all',(_,el)=>{
-    pcNotices.forEach(item=>{item.unread=false;});
-    syncNoticeUI(noticeWrap(el));
-    toast('已全部标为已读');
-  });
-  handlers.set('notice-open',(id,el)=>{
-    const item = pcNotices.find(n=>n.id===id);
-    if(!item) return;
-    item.unread = false;
-    syncNoticeUI(noticeWrap(el));
-    open(item.title,
-      `<p>${escape(item.desc)}</p><p class="muted" style="margin-top:8px">${escape(item.time)}</p>`
-      +(item.kind==='wage'?'<p style="margin-top:16px"><button type="button" class="btn primary" data-action="notice-to-wage">查看我的工资条</button></p>':''),
-      `<button type="button" class="btn" data-action="close">关闭</button>`);
-  });
-  handlers.set('notice-to-wage',()=>{modal.close();location.href=link('classes');});
-  handlers.set('notice-all',()=>{
-    const list = pcNotices.map(item=>`<button type="button" class="notice-item ${item.unread?'is-unread':''}" data-action="notice-open:${item.id}">`
-      +`<span class="notice-ico kind-${item.kind}">${icon(noticeIconName[item.kind]||'bell')}</span>`
-      +`<span class="notice-main"><b>${escape(item.title)}</b><small>${escape(item.desc)}</small><time>${escape(item.time)}</time></span></button>`).join('');
-    open('全部通知',`<div class="notice-all-list">${list}</div>`,`<button type="button" class="btn" data-action="close">关闭</button>`);
-  });
   handlers.set('account',()=>open('个人中心','<p>个人账号</p>'));
   handlers.set('team',()=>open('切换团队版','<p>个人空间</p><p class="muted">暂无可切换的团队</p>'));
   handlers.set('menu',key=>{
@@ -2202,7 +2127,6 @@
   document.addEventListener('click',event=>{
     const target=event.target.closest('[data-action]');
     if(!event.target.closest('.menu-root'))document.querySelectorAll('[data-menu]').forEach(item=>item.hidden=true);
-    if(!event.target.closest('.notice-wrap'))document.querySelectorAll('.notice-wrap.is-pinned').forEach(item=>item.classList.remove('is-pinned'));
     if(!target||target.disabled)return;
     const [name,...parts]=target.dataset.action.split(':');
     handlers.get(name)?.(parts.join(':'),target);
