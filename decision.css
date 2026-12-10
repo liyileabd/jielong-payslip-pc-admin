@@ -1,0 +1,105 @@
+/* ===== 决策点标注层（评审用，不进产品功能） =====
+   黄色高亮框 + 悬停浮出决策卡。整层 pointer-events:none，不挡原型交互；
+   只有角标和卡片本身可点。 */
+
+#dp-layer { position: fixed; inset: 0; z-index: 9000; pointer-events: none; }
+
+.dp { position: fixed; display: none; }
+.dp.is-live { display: block; }
+
+/* 黄色高亮：半透明黄底 + 实线黄边 + 呼吸光晕，保证一眼能看到 */
+.dp-hl {
+  position: absolute; inset: 0;
+  border: 2px solid #e8b004;
+  border-radius: 8px;
+  background: rgba(255, 209, 0, .22);
+  box-shadow: 0 0 0 3px rgba(255, 209, 0, .18);
+  animation: dp-breathe 2.8s ease-in-out infinite;
+}
+.dp.is-round .dp-hl { border-radius: 50%; }
+@keyframes dp-breathe {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(255, 209, 0, .14); }
+  50%      { box-shadow: 0 0 0 6px rgba(255, 209, 0, .22); }
+}
+
+/* 角标：决策编号，悬停目标或点它都能开卡片 */
+.dp-tag {
+  position: absolute;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 21px; padding: 0 8px;
+  border: 1px solid #f0c53a; border-radius: 5px;
+  background: #ffd400; color: #5c4300;
+  font-size: 11.5px; font-weight: 700; letter-spacing: .2px;
+  white-space: nowrap; cursor: pointer; pointer-events: auto;
+  box-shadow: 0 2px 6px rgba(140, 100, 0, .22);
+  transition: background .15s, box-shadow .15s;
+}
+.dp-tag:hover { background: #ffdf3d; box-shadow: 0 3px 10px rgba(140, 100, 0, .3); }
+.dp-tag .dp-flag { font-size: 10px; line-height: 1; }
+
+/* 决策卡：只承载文档里那一句待决策的话，不做展开 */
+.dp-card {
+  position: fixed; width: 340px; box-sizing: border-box;
+  padding: 14px 16px 15px;
+  border: 1px solid #f2e3b3; border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, .18), 0 2px 8px rgba(15, 23, 42, .06);
+  color: #1d2129; font-size: 14px; line-height: 1.6;
+  opacity: 0; transform: translateY(-4px) scale(.985);
+  transition: opacity .16s ease, transform .16s cubic-bezier(.2, .8, .3, 1);
+  pointer-events: none;
+}
+.dp-card.is-on { opacity: 1; transform: none; pointer-events: auto; }
+
+.dp-card::before {
+  content: ''; position: absolute; width: 10px; height: 10px;
+  background: #fff; border-left: 1px solid #f2e3b3; border-top: 1px solid #f2e3b3;
+  transform: rotate(45deg); left: var(--ax, 24px);
+}
+.dp-card.at-bottom::before { top: -6px; }
+.dp-card.at-top::before { bottom: -6px; transform: rotate(225deg); }
+
+.dp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+.dp-no {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 7px; border-radius: 4px;
+  background: #fff7db; border: 1px solid #f3de9e; color: #8a6100;
+  font-size: 11.5px; font-weight: 700;
+}
+.dp-state {
+  height: 20px; padding: 0 7px; border-radius: 4px;
+  background: #f2f3f5; color: #6b7280; font-size: 11.5px; line-height: 20px;
+}
+.dp-src { margin-left: auto; color: #b0b5be; font-size: 11.5px; }
+
+.dp-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.55; color: #1d2129; }
+.dp-title .dp-note { color: #86909c; font-size: 13.5px; font-weight: 400; }
+
+
+/* 右下角提示条：外形与「新手引导」按钮一致（白底胶囊 / 同字号 / 同阴影），配色走黄色 */
+.dp-legend {
+  position: fixed; right: 24px; bottom: 72px; z-index: 9000;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 41px; padding: 0 15px;
+  border: 1px solid #f5e3ac; border-radius: 999px;
+  background: #fff; color: #a17200;
+  font-size: 14px; font-weight: 600;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, .12);
+  pointer-events: auto; cursor: pointer; user-select: none;
+  transition: padding .18s ease, border-radius .18s ease, background .15s ease, box-shadow .15s ease, width .18s ease;
+}
+.dp-legend:hover { background: #fffdf4; }
+.dp-legend i {
+  font-style: normal; width: 9px; height: 9px; border-radius: 2px;
+  background: #ffc400; box-shadow: 0 0 0 2px rgba(255, 196, 0, .22);
+}
+.dp-legend .dp-flag { display: none; font-size: 16px; line-height: 1; }
+/* 收起态：收成 41px 白底圆钮，只留一个黄色旗标图标（与新手引导同款按钮，只是没文字） */
+.dp-legend.is-off {
+  width: 41px; padding: 0; justify-content: center; border-radius: 50%;
+  background: #fff; border-color: #f5e3ac;
+}
+.dp-legend.is-off > i,
+.dp-legend.is-off .dp-legend-text { display: none; }
+.dp-legend.is-off .dp-flag { display: inline; color: #f0b400; }
+.dp-legend.is-off:hover { background: #fffdf4; }

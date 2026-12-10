@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156" viewBox="0 0 156 156">
+  <defs>
+    <linearGradient id="star" x1="12%" y1="95%" x2="84%" y2="0%">
+      <stop offset="0" stop-color="#FFC353"/>
+      <stop offset=".44" stop-color="#F59E0B"/>
+      <stop offset="1" stop-color="#EC7F04"/>
+    </linearGradient>
+    <radialGradient id="highlight" cx="24%" cy="77%" r="60%">
+      <stop offset="0" stop-color="#FFDE88" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#FFDE88" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dash" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FFF4DF"/>
+    </linearGradient>
+    <path id="silhouette" transform="translate(0 156) scale(.1 -.1)" d="M722 1450 c-28 -17 -47 -49 -108 -176 -41 -85 -74 -158 -74 -163 0 -4 -11 -18 -24 -30 -19 -18 -53 -27 -177 -47 -166 -26 -191 -37 -223 -95 -34 -63 -21 -91 118 -240 69 -73 126 -142 128 -154 3 -12 -11 -90 -31 -174 -40 -177 -36 -215 28 -258 56 -38 82 -31 244 62 81 47 159 85 173 85 31 0 40 -5 184 -94 140 -87 190 -95 240 -39 44 49 45 83 13 244 -16 78 -27 154 -25 167 3 14 61 83 133 158 131 136 146 159 135 217 -13 69 -53 89 -235 118 -86 14 -150 29 -162 38 -10 9 -54 92 -97 186 -64 139 -84 174 -111 192 -42 28 -86 29 -129 3z"/>
+  </defs>
+  <use href="#silhouette" fill="url(#star)"/>
+  <use href="#silhouette" fill="url(#highlight)"/>
+  <rect x="63.25" y="95" width="29.5" height="6.5" rx="3.25" fill="url(#dash)"/>
+</svg>
