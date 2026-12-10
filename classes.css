@@ -831,8 +831,7 @@ body:has(.detail-shell.wage-console) { background: #f4f6f8; }
 /* ===== 第 3 步：员工发送列表 ===== */
 .send-page { width: 100%; }
 .send-summary { display: grid; grid-template-columns: 1.2fr 1fr 1fr; min-height: 54px; overflow: hidden; border: 1px solid #eef0f2; border-radius: 10px; background: #f7f8fa; color: #4e5969; font-size:16px; }
-.send-sum-cell { display: flex; align-items: center; justify-content: center; gap: 8px; border-right: 1px solid #e5e6eb; }
-.send-sum-cell:last-child { border-right: 0; }
+.send-sum-cell { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .send-sum-cell b { color: #12946f; font-size:17.5px; }
 .send-sum-cell .icon { width: 18px; height: 18px; color: #12946f; }
 .send-sum-issue { display: flex; align-items: center; gap: 8px; color: #12946f; }
