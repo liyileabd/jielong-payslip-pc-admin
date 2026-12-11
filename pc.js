@@ -138,8 +138,9 @@
     {id:'c4-1',space:'四年级一班（示例）',title:'数学单元测验成绩',type:'信息查询',state:'已结束',joined:28,members:28,update:'2026-12-02 17:40',create:'2026-11-30 10:00',owner:'我',mine:true,managed:true},
     {id:'c4-2',space:'四年级一班（示例）',title:'元旦联欢会节目报名',type:'活动报名',state:'进行中',joined:15,members:28,update:'2026-12-06 14:10',create:'2026-12-05 09:30',owner:'我',mine:true,managed:true},
     {id:'c4-3',space:'四年级一班（示例）',title:'体质健康测试确认',type:'填表问卷',state:'进行中',joined:21,members:28,update:'2026-12-04 09:00',create:'2026-12-02 14:00',owner:'李强',part:true,fav:true},
-    {id:'g1-1',space:'工作群',title:'2026年11月工资条',type:'信息查询',state:'已结束',joined:16,members:16,update:'2026-12-01 10:00',create:'2026-11-30 18:00',owner:'我',mine:true,managed:true,fav:true},
-    {id:'g1-4',space:'工作群',title:'2026年9月工资条',type:'信息查询',state:'已结束',joined:16,members:16,update:'2026-10-01 10:00',create:'2026-09-30 18:00',owner:'我',mine:true,managed:true,batchRevoked:true},
+    {id:'g1-5',space:'工作群',title:'2026年12月工资条',type:'信息查询',state:'待发送',joined:0,members:16,update:'2026-12-11 14:00',create:'2026-12-11 14:00',owner:'我',mine:true,managed:true,scheduleAt:'2026-12-12 09:00'},
+    {id:'g1-1',space:'工作群',title:'2026年11月工资条',type:'信息查询',state:'进行中',joined:16,members:16,update:'2026-12-01 10:00',create:'2026-11-30 18:00',owner:'我',mine:true,managed:true,fav:true},
+    {id:'g1-4',space:'工作群',title:'2026年9月工资条',type:'信息查询',state:'已撤回',joined:16,members:16,update:'2026-10-01 10:00',create:'2026-09-30 18:00',owner:'我',mine:true,managed:true,batchRevoked:true},
     // 成员视角：员工只能查看自己的工资条（点开即「我的工资条」）
     {id:'g1-6',space:'工作群',title:'2026年8月工资条',type:'信息查询',state:'已结束',joined:16,members:16,update:'2026-09-01 10:00',create:'2026-08-31 18:00',owner:'静待花开2983',part:true,selfView:true}
   ];
@@ -238,7 +239,7 @@
   function classEmpty(title, description='', action='') {
     return `<div class="class-empty"><svg width="120" height="90" viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="78" rx="42" ry="6" fill="#f3f4f6"/><path d="M36 28h48l6 12-8 28a4 4 0 0 1-4 3H42a4 4 0 0 1-4-3l-8-28z" fill="#e6f8f3"/></svg><p>${title}</p>${description?`<span>${description}</span>`:''}${action}</div>`;
   }
-  const relayTone = state => state==='进行中'?'live':state==='草稿'?'draft':'done';
+  const relayTone = state => state==='进行中'?'live':state==='草稿'?'draft':state==='已撤回'?'revoked':'done';
   const relayGraphic = type => type==='信息查询'?'search':type==='活动报名'?'users':type==='投票评选'?'check':type==='接龙'?'edit':'folder';
   const CURRENT_NICKNAME = '静待花开2983';
   function relativeTime(value) {
@@ -304,7 +305,15 @@
     }
     if (relay.title.includes('工资条')) {
       const revokeExpired = wageRevokeExpired(relay);
-      // 已经整份撤回的工资条没什么可再撤回的，这个位置换成「删除」
+      // 定时中的工资条：菜单只留删除、修改时间、立即发送
+      if (relay.scheduleAt) {
+        return [
+          {action:`wage-card-delete:${relay.id}`, label:'删除', icon:'trash', danger:true},
+          {action:`wage-card-schedule:${relay.id}`, label:'修改时间', icon:'calendar'},
+          {action:`wage-card-send-now:${relay.id}`, label:'立即发送', icon:'send'}
+        ];
+      }
+      // 已经整份撤回的工资条，这个位置换成「删除」
       const allRevoked = wageAllRevoked(relay);
       return [
         allRevoked
@@ -561,7 +570,7 @@
   }
   function relayDrawer(relay) {
     const percent=relay.members?Math.round(relay.joined/relay.members*100):0;
-    const tone=relay.state==='进行中'?'live':relay.state==='草稿'?'draft':'done';
+    const tone=relay.state==='进行中'?'live':relay.state==='草稿'?'draft':relay.state==='已撤回'?'revoked':'done';
     const head=`<div class="drawer-title"><div class="drawer-title-top"><h2>${escape(relay.title)}</h2><span class="state-chip ${tone}">${relay.state}</span></div><p class="drawer-meta">${escape(relay.type)} · ${relay.mine?'我发布':`${escape(relay.owner)} 发布`} · 更新 ${relay.update.slice(5)}</p></div>${drawerClose}`;
     const summary=`<div class="relay-overview"><div><small>已参与</small><b>${relay.joined}</b></div><div><small>应参与</small><b>${relay.members}</b></div><div><small>完成率</small><b>${percent}%</b></div></div>`;
     let body=summary;
@@ -579,7 +588,7 @@
   }
   const wageBatches = new Map();
   const wageView = {department:'all',sent:'all',viewed:'all',page:1,size:10};
-  const wageMatchState = {publish:false,relays:new Set(),open:false,choices:['','']};
+  const wageMatchState = {publish:false,relays:new Set(),open:false,choices:[],released:[],matched:{}};
   const activeWageRelay = () => classRelays.find(relay => relay.id === status.wageOpen);
   const wageTimestamp = value => new Date(value).toLocaleString('sv-SE').slice(0,16);
   function wageBatch(relay = activeWageRelay()) {
@@ -590,10 +599,10 @@
       const sentTime = new Date(relay.create.replace(' ','T')).getTime();
       const records = [];
       wageRows.slice(0,relay.members ?? wageRows.length).forEach((seed,index) => {
-        // 每个批次都构造混合状态，首屏即可看到 未发送/未查看/已查看/已撤回 及对应操作
+        // 定时发送：到点前全部保持未发送；其他批次构造混合状态用于演示
         const forced = index === 0 && relay.selfState ? relay.selfState : '';
         // 整份撤回的批次：全部成员都是「已撤回」，成员端都看不到
-        const delivery = relay.batchRevoked ? 'revoked' : (forced || ((index + offset) % 6 === 0 ? 'unsent' : (index + offset) % 6 === 1 ? 'revoked' : 'sent'));
+        const delivery = relay.scheduleAt ? 'unsent' : relay.batchRevoked ? 'revoked' : (forced || ((index + offset) % 6 === 0 ? 'unsent' : (index + offset) % 6 === 1 ? 'revoked' : 'sent'));
         const isSent = delivery === 'sent';
         const viewed = isSent && index % 3 !== 0;
         const viewedTime = sentTime + (14*60 + index*3)*60000;
@@ -835,53 +844,136 @@
     root.querySelectorAll('[data-wage-field]').forEach(input => input.addEventListener('input', refresh));
     refresh();
   }
-  const wageIssueCount = () => status.wagePublish
-    ? (wageMatchState.publish?0:2)
-    : (activeWageRelay() && wageMatchState.relays.has(activeWageRelay().id)?0:2);
+  // 匹配是「一条一条保存」的：已保存的异常按成员名记在 matched 里，没保存的继续算异常
+  const wageMatchScope = () => status.wagePublish ? 'pub' : 'relay:' + (activeWageRelay() ? activeWageRelay().id : '');
+  const wageMatchedMap = () => (wageMatchState.matched || (wageMatchState.matched = {}));
+  const wageMatchedName = item => wageMatchedMap()[wageMatchScope() + ':' + item.key] || '';
+  // 重复的两条不参与匹配（都当作未匹配），所以永远留在待处理里
+  const wagePendingIssues = () => wageMatchIssues().filter(item => !wageMatchedName(item));
+  // 已解绑、还没重新配人的工资条同样算待处理
+  const wageIssueCount = () => wagePendingIssues().length + (wageMatchState.released||[]).length;
+  // 待处理的导入异常：前两条是重名 / 找不到人，后两条是同一员工被导入了两条（工号 62 出现两次）
   function wageMatchIssues() {
     return [
-      {source:'张玮',employeeId:'39',dept:'技术部',net:'18,000.00',note:'姓名与群成员不一致'},
-      {source:'郭婧',employeeId:'54',dept:'产品部',net:'9,000.00',note:'未找到同名群成员'}
+      {key:'i1',source:'张玮',employeeId:'51',dept:'技术部',position:'前端工程师',net:'19,000.00',note:'姓名与群成员不一致'},
+      {key:'i2',source:'郭婧',employeeId:'52',dept:'人事部',position:'人事专员',net:'11,700.00',note:'未找到同名群成员'},
+      {key:'i3',source:'李静',employeeId:'62',dept:'财务部',position:'会计',net:'12,800.00',note:'重复匹配',dupGroup:'g1'},
+      {key:'i4',source:'李静',employeeId:'62',dept:'财务部',position:'会计',net:'15,600.00',note:'重复匹配',dupGroup:'g1'}
     ];
+  }
+  // 已有工资条的成员：下拉里照常可选，选中后提示一句并自动解绑原配对
+  function wageSettledRows() {
+    if (status.wagePublish) {
+      const src = wageSourceById(status.wagePubSource);
+      // 直接进匹配页时草稿还没建，这里按同一个数据源兜底建一次
+      if (!wageDraft.ready || wageDraft.source !== (src ? src.id : '')) return ensureWageDraft(src);
+      return wageDraft.rows;
+    }
+    const relay = activeWageRelay();
+    return relay ? wageBatch(relay) : [];
+  }
+  function wageSettledNames() {
+    const rows = wageSettledRows();
+    const own = new Set(wageMatchIssues().map(item => item.source));
+    const released = new Set((wageMatchState.released||[]).map(item => item.name));
+    const taken = new Set((wageMatchState.released||[]).map(item => item.chosen).filter(Boolean));
+    return rows.map(row => row.name).filter(name => name && !own.has(name) && !released.has(name) && !taken.has(name));
+  }
+  // 已解绑的工资条：不弹提示条，直接把这条数据挪到下面的未匹配列表里，重新选个成员就配回去
+  const wageDraftNet = row => (Number(row.base)||0)+(Number(row.allowance)||0)-(Number(row.deductPersonal)||0)-(Number(row.deductSick)||0)-(Number(row.social)||0)-(Number(row.fund)||0);
+  function wageReleaseRow(name){
+    const released = wageMatchState.released || (wageMatchState.released = []);
+    if (released.some(item => item.name === name)) return;
+    const rows = wageSettledRows();
+    const index = rows.findIndex(row => row.name === name);
+    const row = index >= 0 ? rows[index] : null;
+    released.push({
+      rowIndex: index,
+      name,
+      employeeId: row ? row.employeeId : '',
+      dept: row ? row.dept : '',
+      net: row ? wageDraftText(wageDraftNet(row),'money') : '0.00',
+      chosen: ''
+    });
+  }
+  const wagePickValue = (kind,k) => kind==='issue' ? ((wageMatchState.choices||[])[k]||'') : (((wageMatchState.released||[])[k]||{}).chosen||'');
+  // 选项尾部的标记：已匹配=系统给这个人配过工资条，已选择=这条列表里另一行选了他
+  function wagePickFlag(name, kind, k){
+    if (wagePickValue(kind,k) === name) return '';
+    if (wageSettledNames().includes(name)) return '已匹配';
+    const issues = wageMatchIssues();
+    const issueOwner = (wageMatchState.choices||[]).findIndex((value,index)=>index!==(kind==='issue'?k:-1) && issues[index] && !wageMatchedName(issues[index]) && value===name);
+    if (issueOwner >= 0) return '已选择';
+    const relOwner = (wageMatchState.released||[]).findIndex((rel,index)=>index!==(kind==='rel'?k:-1) && rel.chosen===name);
+    return relOwner >= 0 ? '已选择' : '';
   }
   function renderWageMatch() {
     const issues = wageMatchIssues();
+    // 只列还没保存的异常；所有数据都使用普通的成员选择框
+    const liveIndex = issues.map((item,index)=>index).filter(index => !wageMatchedName(issues[index]));
+    const live = liveIndex.map(index => issues[index]);
+    const released = wageMatchState.released || [];
     const space=currentSpace();
     const spaceName=space?space.name:'工作群';
     const source=status.wagePublish?(status.wagePubFile||wageSourceById(status.wagePubSource)?.title||'工资表'):activeWageRelay()?.title||'工资条';
-    const options = classMembers.slice(0,16).map(name=>'<option value="'+escape(name)+'">'+escape(name)+'</option>').join('');
-    const rows = issues.map((item,index)=>'<div class="wm-page-row" data-match-row="'+escape([item.source,item.employeeId,item.dept,item.net,item.note].join(' '))+'">'
-      +'<span class="wm-name">'+escape(item.source)+'</span>'
+    const total = wageDraft.ready ? wageDraft.rows.length : 16;
+    const pending = live.length + released.length;
+    // 选项全部可点：被占用的人只挂一个尾部标签，选中时先弹窗确认，确认后自动解绑原来那条
+    const pickItems = (kind,k,chosen) => classMembers.map((name, memberIndex) => {
+      const flag = wagePickFlag(name,kind,k);
+      return '<button type="button" class="wm-pick-item'+(name===chosen?' is-selected':'')+(flag?' has-flag':'')+'" role="option" aria-selected="'+(name===chosen)+'" data-name="'+escape(name)+'" data-member="'+memberIndex+'" data-action="'+(kind==='issue'?'wage-pick-set':'wage-rel-set')+':'+k+':'+memberIndex+'">'
+        +'<span class="wm-pick-name">'+escape(name)+'</span>'
+        +'<span class="wm-pick-tag"'+(flag?'':' hidden')+'>'+flag+'</span>'
+        +icon('check')+'</button>';
+    }).join('');
+    const picker = (kind,k,chosen,label) => '<div class="wm-pick" data-pick-root="'+k+'" data-pick-kind="'+kind+'">'
+      +'<button type="button" class="wm-pick-btn" data-action="wage-pick-toggle:'+kind+':'+k+'" aria-haspopup="listbox" aria-expanded="false"><span class="wm-pick-value'+(chosen?'':' is-placeholder')+'">'+escape(chosen||'请选择群成员')+'</span>'+icon('chevron')+'</button>'
+      +'<div class="wm-pick-menu" role="listbox" aria-label="'+escape(label)+'" data-pick-menu="'+k+'" hidden>'+pickItems(kind,k,chosen)+'</div>'
+      +'</div>';
+    const rows = liveIndex.map(index=>{
+      const item = issues[index];
+      const chosen = wagePickValue('issue',index);
+      const isDup = !!item.dupGroup;
+      return '<div class="wm-page-row'+(isDup?' is-dup':'')+'" data-match-row="'+escape([item.source,item.employeeId,item.dept,item.net,item.note].join(' '))+'">'
+      +'<span class="wm-name">'+escape(item.source)+(isDup?'<i class="wm-dup">重复</i>':'')+'</span>'
       +'<span class="wm-id">'+escape(item.employeeId)+'</span>'
       +'<span class="wm-dept">'+escape(item.dept)+'</span>'
       +'<span class="wm-net">¥'+escape(item.net)+'</span>'
       +'<span class="wm-problem">'+escape(item.note)+'</span>'
-      +'<label class="wm-pick"><span class="sr-only">为 '+escape(item.source)+' 选择群成员</span><select data-change="wage-match-choice" data-index="'+index+'"><option value="">请选择群成员</option>'+options+'</select></label>'
-      +'</div>').join('');
+      +picker('issue',index,chosen,'为 '+item.source+' 选择群成员')
+      +'</div>';
+    }).concat(released.map((item,k)=>{
+      // 解绑下来的那一条：数据原样排进未匹配列表，重新选个成员就能配回去
+      const chosen = item.chosen || '';
+      return '<div class="wm-page-row" data-match-row="'+escape([item.name,item.employeeId,item.dept,item.net,'原有配对已解绑'].join(' '))+'">'
+      +'<span class="wm-name">'+escape(item.name)+'</span>'
+      +'<span class="wm-id">'+escape(item.employeeId)+'</span>'
+      +'<span class="wm-dept">'+escape(item.dept)+'</span>'
+      +'<span class="wm-net">¥'+escape(item.net)+'</span>'
+      +'<span class="wm-problem">原有配对已解绑<i class="wm-sub">需重新选择群成员</i></span>'
+      +picker('rel',k,chosen,'为 '+item.name+' 的工资条选择群成员')
+      +'</div>';
+    })).join('') || '<div class="wm-page-empty">没有待处理的异常数据</div>';
     app.innerHTML='<div class="detail-shell wage-console wage-match-shell">'
       +'<header class="detail-top"><div class="detail-crumb"><button type="button" class="detail-back" data-action="wage-match-back" aria-label="返回">'+icon('back')+'</button><span class="detail-crumb-name">'+escape(spaceName)+'</span><span class="detail-crumb-sep">/</span><span class="detail-crumb-current">群组成员匹配</span></div>'+right(true)+'</header>'
       +'<main class="detail-main"><div class="detail-wrap"><div class="detail-col"><div class="detail-stack"><article class="detail-card">'
       +'<div class="wm-page"><header class="wm-page-title"><h1>群组成员匹配</h1><p>数据来源：'+escape(source)+' · 系统按群内昵称自动匹配</p></header>'
-      +'<section class="wm-page-summary"><span>'+icon('alert')+'<b>导入数据异常：2 条</b></span><span>已匹配 <b>14</b> 人</span><span>待处理 <b>2</b> 人</span></section>'
-      +'<div class="wm-page-tools"><label class="wm-search">'+icon('search')+'<input id="wage-match-search" type="search" placeholder="搜索姓名 / 工号 / 部门" aria-label="搜索异常数据"></label><p>未匹配的数据不会上传，同一成员不能重复配对</p></div>'
+      +'<section class="wm-page-summary"><span>'+icon('alert')+'<b>导入数据异常：'+live.length+' 条</b></span><span>已匹配 <b>'+Math.max(0,total-pending)+'</b> 人</span><span>待处理 <b>'+pending+'</b> 人</span></section>'
+      +'<div class="wm-page-tools"><label class="wm-search">'+icon('search')+'<input id="wage-match-search" type="search" placeholder="搜索姓名 / 工号 / 部门" aria-label="搜索异常数据"></label></div>'
       +'<section class="wm-page-table" aria-label="异常工资数据"><div class="wm-page-head"><span>姓名</span><span>工号</span><span>部门</span><span>实发金额</span><span>未匹配原因</span><span>匹配群成员</span></div>'+rows+'<div class="wm-page-empty" data-match-empty hidden>没有符合条件的异常数据</div></section>'
       +'<div class="wm-page-actions"><button type="button" class="btn" data-action="wage-match-back">返回</button><button type="button" class="btn primary" data-action="wage-match-save">保存匹配</button></div>'
       +'</div></article><div class="detail-brand"><span class="brand-logo">接</span><b>接龙大师</b><span>提供技术支持</span>'+icon('headset')+'<span>联系客服</span></div></div></div></div></main></div>';
-    wageMatchState.choices.forEach((value,index)=>{
-      const select=document.querySelector('[data-change="wage-match-choice"][data-index="'+index+'"]');
-      if(select)select.value=value;
-    });
     window.scrollTo({top:0,left:0});
   }
   function openWageMatch() {
-    wageMatchState.choices=['',''];
+    wageMatchState.choices=wageMatchIssues().map(()=> '');
+    wageMatchState.released=[];
     wageMatchState.open=true;
     renderClasses();
   }
-  let wageScheduleAt = '';
-  function scheduleNote() {
-    if (!wageScheduleAt) return '';
-    return '<div class="wx-sched-note">'+icon('calendar')+'<span>已设置定时发送：'+escape(wageScheduleAt)+'，到点自动发送给未发送成员</span><button type="button" class="wage-op" data-action="wage-schedule-cancel">取消定时</button></div>';
+  function scheduleNote(relay) {
+    if (!relay?.scheduleAt) return '';
+    return '<div class="wx-batch-notice wx-schedule-notice">'+icon('clock')+'<p>该工资条定时 '+escape(relay.scheduleAt)+' 发送。</p></div>';
   }
   // 整份撤回仅限发布后 24 小时内：原型用固定演示基准时间判断窗口是否过期
   // 11 月那条（11-30 18:00 创建）仍在窗口内；9 月那条（09-30 创建）早已过期，重新发送后按本次发送时间重新计时
@@ -911,15 +1003,15 @@
     const unsent = records.filter(row => row.sent === 'unsent' || row.sent === 'revoked').length;
     const viewed = records.filter(row => row.viewed).length;
     const unviewed = records.filter(row => row.sent === 'sent' && !row.viewed).length;
-    // 整份撤回不再额外加提示条，状态只由标题下的「已撤回」标签和统计卡表达
-    const batchNotice = '';
+    // 定时发送的工资条在顶部显示蓝色提示；整份撤回不额外加提示条
+    const batchNotice = scheduleNote(relay);
     // 兜底：一人一条记录后这里恒为空；若数据源出现同一人多条，补一句人数/条数，避免「全部 17」和「16 位成员」互相打架
     const countNote = records.length > headcount ? ' · '+headcount+' 位成员 · '+records.length+' 条发放记录' : '';
     const filtered = filteredWageRows();
     const stat = (id,label,value) => '<button type="button" class="wx-stat '+(status.wageFilter===id?'active':'')+'" data-action="wage-filter:'+id+'"><span>'+label+'</span><b>'+value+'</b></button>';
     return '<header class="wx-batch-head">'
       +'<div class="wx-batch-center"><h1>'+escape(relay.title)+'</h1>'
-      +'<div class="wx-batch-status">'+(allRevoked?'<span class="chip chip-revoke">已撤回</span>':'<span class="chip chip-live">进行中</span>')+'</div>'
+      +'<div class="wx-batch-status">'+(relay.scheduleAt?'<span class="chip chip-schedule">待发送</span>':allRevoked?'<span class="chip chip-revoke">已撤回</span>':'<span class="chip chip-live">进行中</span>')+'</div>'
       +'<p class="wx-batch-date">创建时间：'+escape(relay.create)+countNote+'</p></div>'
       +'</header>'
       +batchNotice
@@ -945,7 +1037,6 @@
       +'<button type="button" data-action="wage-export-pdf">导出 PDF</button>'
       +'</span></span>'
       +'</div></div>'
-      +scheduleNote()
       +'<div class="wage-list-wrap"><table class="wage-list" aria-label="工资条发放明细"><thead><tr><th>姓名</th><th>部门</th><th>状态</th><th>操作</th></tr></thead><tbody data-wage-body>'+filtered.slice(0,wageView.size).map((row,i)=>wageTableRow(row,i)).join('')+'</tbody></table>'
       +'<div class="wage-list-empty" data-wage-empty '+(filtered.length?'hidden':'')+'>没有符合条件的成员<button type="button" class="wage-op" data-action="wage-reset">清除筛选</button></div></div>'
       +'<footer class="wage-foot" data-wage-pagination>'+wagePagination(filtered.length)+'</footer>'
@@ -1013,12 +1104,20 @@
   const wageVerifySize = () => wageSizeOf(status.wageVerifySize);
   const wageSendSize = () => wageSizeOf(status.wageSendSize);
   function wageVerifyEntries(rows) {
-    const issues = wageIssueCount();
-    const issueStart = Math.max(0, rows.length-issues);
-    const issueNames = wageMatchIssues().map(item=>item.source);
+    // 核对页只展示上传表格的原始数据，不把匹配状态写进姓名或字段里
+    const issueList = wageMatchIssues();
+    const issueStart = Math.max(0, rows.length-issueList.length);
     const keyword = status.wageVerifySearch.trim().toLowerCase();
-    return rows.map((row,index)=>({row,index,matched:index<issueStart,displayName:index<issueStart?row.name:(issueNames[index-issueStart]||row.name)}))
-      .filter(entry=>status.wageVerifyFilter==='all'||(status.wageVerifyFilter==='matched'&&entry.matched)||(status.wageVerifyFilter==='unmatched'&&!entry.matched))
+    const releasedByRow = new Map((wageMatchState.released||[]).map(rel=>[rel.rowIndex,rel]));
+    return rows.map((row,index)=>{
+      const ticket = index<issueStart ? null : issueList[index-issueStart];
+      const released = releasedByRow.get(index);
+      const member = ticket ? wageMatchedName(ticket) : '';
+      const matched = ticket ? !!member : !released;
+      // 异常行即使已匹配、解绑行即使已清空绑定，也始终显示 Excel 里的原姓名
+      const displayName = ticket ? ticket.source : (released ? released.name : row.name);
+      return {row,index,matched,ticket,displayName};
+    })
       .filter(entry=>!keyword||[entry.displayName,entry.row.employeeId,entry.row.dept,entry.row.position].some(value=>String(value||'').toLowerCase().includes(keyword)));
   }
   function wageVerifyPageMeta(entries) {
@@ -1036,8 +1135,8 @@
     if(!entries.length)return '<tr><td colspan="14" class="v-empty">没有符合条件的工资数据</td></tr>';
     const { page, size } = wageVerifyPageMeta(entries);
     return entries.slice((page-1)*size, page*size).map(entry=>{
-      const {row,index,matched,displayName}=entry;
-      return '<tr class="'+(matched?'':'is-unmatched')+'"><td class="v-name">'+escape(displayName)+(matched?'':'<small>待匹配</small>')+'</td>'+wageDraftFields.map(item=>cell(index,item,row[item[0]])).join('')+'<td class="num v-net" data-net="'+index+'">'+money(wageDraftGross(row))+'</td></tr>';
+      const {row,index,displayName}=entry;
+      return '<tr><td class="v-name">'+escape(displayName)+'</td>'+wageDraftFields.map(item=>cell(index,item,row[item[0]])).join('')+'<td class="num v-net" data-net="'+index+'">'+money(wageDraftGross(row))+'</td></tr>';
     }).join('');
   }
   // 分页条（对齐班级名单的翻页样式）：‹ 页码 › ＋ 每页条数
@@ -1065,25 +1164,15 @@
   }
   function wageVerifyBody(rows) {
     const money = value => '¥'+wageDraftText(value,'money');
-    // 导入数据异常提示（原型演示：固定 2 条待处理）
-    const issues = wageIssueCount();
+    // 核对页就是上传表格的预览，不展示匹配异常、待匹配或已匹配状态
     const entries = wageVerifyEntries(rows);
     const filteredRows = entries.map(entry=>entry.row);
-    const issueBar = issues
-      ? '<section class="v-issue" aria-label="导入数据状态">'
-        +'<span class="v-issue-ico">'+icon('alert')+'</span>'
-        +'<span class="v-issue-text">导入数据异常：<b>'+issues+'</b> 条</span>'
-        +'<button type="button" class="v-issue-link" data-action="wage-import-fix">前往处理<span class="v-issue-arrow" aria-hidden="true">›</span></button>'
-      +'</section>'
-      : '';
     return '<div class="pub-verify">'
       +'<section class="v-main">'
-        +issueBar
         +'<div class="v-bar"><h2>工资条预览</h2></div>'
         +'<div class="v-tools"><div class="v-tools-left">'
-          +'<label class="v-filter">'+icon('filter')+'<select data-change="wage-verify-filter" aria-label="筛选匹配状态"><option value="all" '+(status.wageVerifyFilter==='all'?'selected':'')+'>筛选</option><option value="matched" '+(status.wageVerifyFilter==='matched'?'selected':'')+'>已匹配</option><option value="unmatched" '+(status.wageVerifyFilter==='unmatched'?'selected':'')+'>待匹配</option></select>'+icon('chevron')+'</label>'
           +'<label class="v-search"><span class="sr-only">搜索工资数据</span><input id="wage-verify-search" type="search" value="'+escape(status.wageVerifySearch)+'" placeholder="搜索姓名 / 工号 / 部门 / 职位" autocomplete="off">'+icon('search')+'</label>'
-        +'</div><div class="v-chips"><span class="v-chip ok">已匹配 '+(rows.length-issues)+'/'+rows.length+'</span></div></div>'
+        +'</div></div>'
         +'<div class="v-scroll"><table class="v-table"><thead><tr><th>姓名</th>'+wageDraftFields.map(([field,label,type])=>'<th'+(type==='text'?'':' class="num"')+'>'+label+'</th>').join('')+'<th class="num">应发合计</th></tr></thead><tbody data-v-body>'
           +wageVerifyRows(entries)
         +'</tbody></table></div>'
@@ -1236,7 +1325,8 @@
                     <li>可沿用此前月份的工资条，员工名单与工资项直接复用，金额在下一步核对时按本月修改。</li>
                     <li>导入工资表支持 xls、xlsx 格式，系统读取第一个工作表并自动识别表头，表格需包含「姓名」列。</li>
                     <li>系统按群成员的「群内昵称」逐人匹配；重名或姓名对不上的，需进入「群组成员匹配」手动配对，或按成员 id 配对，未匹配的不会上传。</li>
-                    <li>同一成员已有工资条时不能重复配对，需先解除一条。</li>
+                    <li>一个群成员只能配一条工资条；选重了会给出提示并自动解绑原来那条，原配对不再发放。</li>
+                    <li>同一员工在表格里出现两条的，按普通未匹配数据逐条选择群成员并保存。</li>
                   </ul>
                 </div>` : ''}
                 ${content}
@@ -1346,20 +1436,20 @@
     // 班级/群组侧不再弹出详情抽屉
     return;
   }
-  handlers.set('wage-publish',()=>{status.wagePublish='upload';status.wagePubFile='';status.wagePubSource='';status.wagePubStep=1;status.wageVerifyFilter='all';status.wageVerifySearch='';wageDraft.ready=false;wageMatchState.publish=false;renderClasses();});
-  handlers.set('wage-publish-back',()=>{status.wagePublish='';status.wagePubFile='';status.wagePubSource='';status.wagePubStep=1;status.wageVerifyFilter='all';status.wageVerifySearch='';wageDraft.ready=false;wageMatchState.publish=false;renderClasses();});
+  handlers.set('wage-publish',()=>{status.wagePublish='upload';status.wagePubFile='';status.wagePubSource='';status.wagePubStep=1;status.wageVerifyFilter='all';status.wageVerifySearch='';wageDraft.ready=false;wageMatchState.publish=false;wageMatchState.matched={};renderClasses();});
+  handlers.set('wage-publish-back',()=>{status.wagePublish='';status.wagePubFile='';status.wagePubSource='';status.wagePubStep=1;status.wageVerifyFilter='all';status.wageVerifySearch='';wageDraft.ready=false;wageMatchState.publish=false;wageMatchState.matched={};renderClasses();});
   handlers.set('wage-publish-manage',()=>toast('工资条发放管理（原型演示）'));
   handlers.set('wage-src-open',()=>openWageSourcePicker());
-  handlers.set('wage-src-pick',id=>{status.wagePubSource=id;status.wagePubFile='';wageDraft.ready=false;wageMatchState.publish=false;modal.close();renderClasses();});
+  handlers.set('wage-src-pick',id=>{status.wagePubSource=id;status.wagePubFile='';wageDraft.ready=false;wageMatchState.publish=false;wageMatchState.matched={};modal.close();renderClasses();});
   handlers.set('wage-src-file',()=>{
     modal.close();
-    status.wagePubSource='';status.wagePubFile='';wageMatchState.publish=false;renderClasses();
+    status.wagePubSource='';status.wagePubFile='';wageMatchState.publish=false;wageMatchState.matched={};renderClasses();
     document.getElementById('wage-file-input')?.click();
   });
   handlers.set('wage-pick-file',()=>{
     const input=document.getElementById('wage-file-input');
     if(input){input.click();return;}
-    status.wagePubFile='2026年12月工资表.xlsx';status.wagePubSource='';wageMatchState.publish=false;renderClasses();
+    status.wagePubFile='2026年12月工资表.xlsx';status.wagePubSource='';wageMatchState.publish=false;wageMatchState.matched={};renderClasses();
   });
   handlers.set('wage-pick-doc',()=>{status.wagePubFile='在线文档 · 2026年12月工资表';renderClasses();});
   handlers.set('wage-pub-next',()=>{
@@ -1389,7 +1479,8 @@
       create:stamp,
       owner:'我',
       mine:true,
-      managed:true
+      managed:true,
+      scheduleAt:state==='待发送'?when:''
     });
     status.wagePublish='';
     status.wagePubFile='';
@@ -1490,7 +1581,7 @@
           +'<div data-sch-panel-host>'+schedulePanelHTML()+'</div>'
         +'</div>'
       +'</div>'
-      +'<p class="sch-note">到时间后自动发送给 '+rows.length+' 位成员，发送前可在工资条详情里取消定时。</p>'
+      +'<p class="sch-note">到时间后自动发送给 '+rows.length+' 位成员，发送前可取消。</p>'
       +'</div>',
       cancel+submit('确定定时发送'),
       data=>{
@@ -1595,20 +1686,139 @@
       ()=>sendWageRecords([row],resend));
   });
   handlers.set('wage-setup',()=>open('发放设置','<div class="wage-setup"><div><span>发放范围</span><b>'+escape(activeWageRelay().space)+' · '+wageBatch().length+' 人</b></div><div><span>查看权限</span><b>仅本人可见</b></div><div><span>查询条件</span><b>姓名 + 工号</b></div></div>','<button type="button" class="btn primary" data-close>关闭</button>'));
+  // 匹配群成员：自定义下拉（触发器 + 选项面板），一次只开一个
+  function closeWagePicks(except){
+    document.querySelectorAll('[data-pick-menu]').forEach(menu=>{
+      if(except&&menu===except)return;
+      menu.hidden=true;
+      const btn=menu.closest('.wm-pick')?.querySelector('.wm-pick-btn');
+      if(btn){btn.classList.remove('is-open');btn.setAttribute('aria-expanded','false');}
+    });
+  }
+  handlers.set('wage-pick-toggle',keys=>{
+    const [kind,key]=String(keys).split(':');
+    const root=document.querySelector('[data-pick-root="'+key+'"][data-pick-kind="'+kind+'"]');
+    if(!root)return;
+    const menu=root.querySelector('[data-pick-menu]');
+    const btn=root.querySelector('.wm-pick-btn');
+    const opening=menu.hidden;
+    closeWagePicks(menu);
+    if(!opening)return;
+    menu.hidden=false;
+    btn.classList.add('is-open');
+    btn.setAttribute('aria-expanded','true');
+    // 面板高度按表格剩余空间算，底部几行空间不够就向上展开，避免被卡片裁掉
+    const table=root.closest('.wm-page-table');
+    if(table){
+      const btnRect=btn.getBoundingClientRect();
+      const boxRect=table.getBoundingClientRect();
+      const below=boxRect.bottom-btnRect.bottom-14;
+      const above=btnRect.top-boxRect.top-14;
+      const up=below<160&&above>below;
+      menu.classList.toggle('is-up',up);
+      menu.style.maxHeight=Math.max(150,Math.min(264,up?above:below))+'px';
+    }
+    menu.querySelector('.wm-pick-item.is-selected')?.scrollIntoView({block:'nearest'});
+  });
+  // 同步所有下拉：被占用的人只是加个「已匹配 / 已选择」标签，仍然可点——点了先确认再解绑
+  function syncWagePicks(){
+    document.querySelectorAll('[data-pick-root]').forEach(root=>{
+      const kind=root.dataset.pickKind||'issue';
+      const key=Number(root.dataset.pickRoot);
+      const chosen=wagePickValue(kind,key);
+      const value=root.querySelector('.wm-pick-value');
+      value.textContent=chosen||'请选择群成员';
+      value.classList.toggle('is-placeholder',!chosen);
+      root.querySelectorAll('.wm-pick-item').forEach(item=>{
+        const name=item.dataset.name;
+        const mine=name===chosen;
+        const flag=mine?'':wagePickFlag(name,kind,key);
+        item.classList.toggle('is-selected',mine);
+        item.classList.toggle('has-flag',!!flag);
+        item.setAttribute('aria-selected',String(mine));
+        item.removeAttribute('aria-disabled');
+        item.dataset.action=(kind==='issue'?'wage-pick-set':'wage-rel-set')+':'+key+':'+item.dataset.member;
+        delete item.dataset.owner;
+        const tag=item.querySelector('.wm-pick-tag');
+        if(tag){tag.hidden=!flag;tag.textContent=flag;}
+      });
+    });
+  }
+  // 成员已经和其他工资条绑定时，先弹窗问一句，确认后自动解绑原来那条
+  function wageRebindConfirm(name,onOk){
+    open('重新绑定成员','<p>「'+escape(name)+'」已经和其他工资条绑定，是否重新绑定？已绑定的工资条将自动解绑。</p>',cancel+'<button type="submit" class="btn primary">重新绑定</button>',()=>{modal.close();onOk();});
+    modal.classList.add('is-confirm');
+  }
+  // 选中一条数据要配的人：被别人占着就走确认 → 解绑 → 重配
+  function wageAssign(kind,key,memberIndex){
+    const name=classMembers[Number(memberIndex)];
+    if(!name)return;
+    const index=Number(key);
+    const issues=wageMatchIssues();
+    const choices=wageMatchState.choices||[];
+    const released=wageMatchState.released||[];
+    const isIssue=kind==='issue';
+    if(wagePickValue(kind,index)===name){closeWagePicks();return;}
+    // 占着他的人：另一条待匹配数据 / 已解绑还没配的那条 / 系统已经配过的工资条
+    const issueOwner=choices.findIndex((value,i)=>i!==(isIssue?index:-1)&&issues[i]&&!wageMatchedName(issues[i])&&value===name);
+    const relOwner=released.findIndex((rel,i)=>i!==(isIssue?-1:index)&&rel.chosen===name);
+    const settledOwner=wageSettledNames().includes(name);
+    const commit=()=>{
+      if(issueOwner>=0)choices[issueOwner]='';
+      if(relOwner>=0)released[relOwner].chosen='';
+      if(settledOwner)wageReleaseRow(name);
+      if(isIssue)choices[index]=name;else released[index].chosen=name;
+      closeWagePicks();
+      // 解绑会往列表里加一行，需要整页重渲染；只是改选项就地同步
+      if(settledOwner)renderWageMatch();else syncWagePicks();
+    };
+    if(issueOwner>=0||relOwner>=0||settledOwner){closeWagePicks();wageRebindConfirm(name,commit);return;}
+    commit();
+  }
+  handlers.set('wage-pick-set',keys=>{const [k,m]=String(keys).split(':');wageAssign('issue',k,m);});
+  handlers.set('wage-rel-set',keys=>{const [k,m]=String(keys).split(':');wageAssign('rel',k,m);});
   handlers.set('wage-import-fix',()=>openWageMatch());
   handlers.set('wage-match-back',()=>{wageMatchState.open=false;renderClasses();});
+  // 保存匹配：选了的就保存，没选的和重复的都留着，下次进这个页面继续处理
   handlers.set('wage-match-save',()=>{
-    const picked=wageMatchState.choices.map(value=>String(value||''));
-    if(picked.some(value=>!value)){toast('请完成全部成员匹配');return;}
-    if(new Set(picked).size!==picked.length){toast('同一群成员不能重复配对');return;}
+    const issues=wageMatchIssues();
+    const choices=wageMatchState.choices||[];
+    const rows=wageSettledRows();
+    const offset=Math.max(0,rows.length-issues.length);
+    let saved=0;
+    issues.forEach((item,index)=>{
+      const name=choices[index];
+      if(!name)return;
+      wageMatchedMap()[wageMatchScope()+':'+item.key]=name;
+      // 写回草稿：核对页和发放列表显示被匹配上的成员
+      const row=rows[offset+index];
+      if(row)row.name=name;
+      saved++;
+    });
+    // 解绑下来的工资条：配了人就写回那一行；没配的先把名字清掉，免得还按原来的人发出去
+    const keep=[];
+    (wageMatchState.released||[]).forEach(rel=>{
+      const row=rel.rowIndex>=0?rows[rel.rowIndex]:null;
+      if(rel.chosen&&row){row.name=rel.chosen;saved++;}
+      else{if(row)row.name='';rel.chosen='';keep.push(rel);}
+    });
+    wageMatchState.released=keep;
+    const pending=wagePendingIssues().length+keep.length;
+    status.wageVerifySearch='';
+    status.wageVerifyFilter='all';
+    if(pending){
+      // 还有没处理的：留在本页继续
+      wageMatchState.choices=issues.map((item,index)=>choices[index]||'');
+      renderWageMatch();
+      toast(saved?('已保存 '+saved+' 条匹配，还有 '+pending+' 条未匹配'):('还有 '+pending+' 条没有选择成员'));
+      return;
+    }
     if(status.wagePublish) wageMatchState.publish=true;
     else if(activeWageRelay()) wageMatchState.relays.add(activeWageRelay().id);
     wageMatchState.open=false;
-    status.wageVerifyFilter='all';
-    status.wageVerifySearch='';
     status.wagePubPage=1;
     renderClasses();
-    toast('2 条异常数据已完成匹配');
+    toast(saved+' 条异常数据已完成匹配');
   });
   handlers.set('wage-export',()=>{
     closeWageMore();
@@ -1657,14 +1867,14 @@
       toast('已发送 '+rows.length+' 份工资条');
     });
   });
-  handlers.set('wage-schedule',()=>{
-    const relay=activeWageRelay();if(!relay)return;
-    const pending=wageBatch(relay).filter(row=>row.sent==='unsent').length;
+  function wageScheduleDialog(relay){
+    const pending=wageBatch(relay).filter(row=>row.sent==='unsent'||row.sent==='revoked').length;
     if(!pending){toast('没有待发送的工资条');return;}
-    const target=new Date();
-    target.setDate(target.getDate()+1);
+    const preset=relay.scheduleAt?relay.scheduleAt.split(' '):[];
+    const target=preset.length===2?new Date(preset[0]+'T'+preset[1]+':00'):new Date();
+    if(!relay.scheduleAt)target.setDate(target.getDate()+1);
     const dateValue=target.getFullYear()+'-'+schPad(target.getMonth()+1)+'-'+schPad(target.getDate());
-    schState={y:target.getFullYear(),m:target.getMonth(),date:dateValue,time:'09:00',opened:false};
+    schState={y:target.getFullYear(),m:target.getMonth(),date:dateValue,time:preset[1]||'09:00',opened:false};
     open('定时发送',
       '<div class="sch-form">'
       +'<div class="sch-field"><span>发送时间</span>'
@@ -1673,19 +1883,28 @@
           +'<div data-sch-panel-host>'+schedulePanelHTML()+'</div>'
         +'</div>'
       +'</div>'
-      +'<p class="sch-note">到时间后自动发送给 '+pending+' 位未发送成员，发送前可在详情页取消定时。</p>'
+      +'<p class="sch-note">到时间后自动发送给 '+pending+' 位成员，发送前可取消。</p>'
       +'</div>',
       cancel+submit('确定定时发送'),
       data=>{
         const when=String(data.get('when')||'').trim();
         if(!when){toast('请选择发送时间');return;}
-        wageScheduleAt=when;modal.close();renderWageDetail(relay);
+        relay.scheduleAt=when;relay.state='待发送';wageBatches.delete(relay.id);modal.close();
+        if(status.wageOpen)renderWageDetail(relay);else renderClasses();
         toast('已设置定时发送：'+when);
       });
     modal.classList.add('dp-modal');
-  });
-  handlers.set('wage-schedule-cancel',()=>{
-    wageScheduleAt='';renderWageDetail(activeWageRelay());toast('已取消定时发送');
+  }
+  handlers.set('wage-schedule',()=>{const relay=activeWageRelay();if(relay)wageScheduleDialog(relay);});
+  handlers.set('wage-card-schedule',id=>{const relay=relayById(id);if(relay)wageScheduleDialog(relay);});
+  handlers.set('wage-card-send-now',id=>{
+    const relay=relayById(id);if(!relay)return;
+    confirmAction('立即发送','将立即向 '+relay.members+' 位成员发送「'+escape(relay.title)+'」，不再等待定时时间。',()=>{
+      const now=wageTimestamp(new Date());
+      wageBatch(relay).forEach(row=>Object.assign(row,{sent:'sent',sentAt:now,viewed:false,at:''}));
+      relay.scheduleAt='';relay.state='进行中';relay.update=now;relay.joined=relay.members;
+      modal.close();renderClasses();toast('已立即发送「'+relay.title+'」');
+    });
   });
   handlers.set('wage-export-pdf',()=>{
     closeWageMore();
@@ -2127,6 +2346,7 @@
   document.addEventListener('click',event=>{
     const target=event.target.closest('[data-action]');
     if(!event.target.closest('.menu-root'))document.querySelectorAll('[data-menu]').forEach(item=>item.hidden=true);
+    if(!event.target.closest('.wm-pick'))closeWagePicks();
     if(!target||target.disabled)return;
     const [name,...parts]=target.dataset.action.split(':');
     handlers.get(name)?.(parts.join(':'),target);
@@ -2202,11 +2422,6 @@
       }
       case 'wage-title': wageDraft.title=field.value;break;
       case 'wage-month': wageDraft.month=field.value;break;
-      case 'wage-match-choice': {
-        const index=Number(field.dataset.index);
-        wageMatchState.choices[index]=field.value;
-        break;
-      }
       case 'editor-end': editor.end=field.value;break;
     }
   });
@@ -2272,7 +2487,7 @@
       place: 'bottom',
       reset: () => { status.wageOpen=''; status.wageSelf=''; status.wagePublish=''; wageMatchState.open=false; status.classType='group'; status.classIndex=0; status.classContent={tab:0,type:'全部',state:'全部',update:'',create:''}; },
       title: '默认进入「群组」',
-      desc: '工资条属于职场场景，打开后默认停在群组的「工作群」。班级侧没有工资条发布入口。'
+      desc: '工资条不作为独立模块，是群组里的一个小工具，位置和「接龙」「打卡」「签到」一样。'
     },
     {
       target: '[data-feature="wage"], .gs-module',
@@ -2284,14 +2499,14 @@
         openTourGroupSettings('module');
       },
       title: '打开「工资条」并指定负责人',
-      desc: '发布之前，先进「群组管理 → 功能管理」打开「工资条」开关；开关一开，下方才出现「模块功能配置」，在这里指定负责人，由他上传工资表、核对并发放。'
+      desc: '先在「群组管理 → 功能管理」打开工资条开关，再指定负责人。工资条权限只发给被点名的人，不跟群角色走；负责人可以多人，由群主任命，默认是群主本人。'
     },
     {
       target: '.class-publish',
       place: 'bottom',
       reset: () => { status.wageOpen=''; status.wageSelf=''; status.wagePublish=''; wageMatchState.open=false; closeTourModal(); },
       title: '从这里发布工资条',
-      desc: '点顶部「发布」按钮，会弹出类型选择面板。下一步演示怎么在里面找到「工资条」。'
+      desc: '点「发布」，在弹出的面板里选「工资条」。'
     },
     {
       target: '.pub-app[data-action="pub-app:wage"]',
@@ -2303,7 +2518,7 @@
         openTourPublishPicker();
       },
       title: '选「工资条」开始发放',
-      desc: '发布面板里点「工资条」，上传工资表、核对后即可发放；系统按群内昵称自动匹配成员。班级侧没有这个选项。'
+      desc: '上传工资表，系统按群成员的「群内昵称」配对表里的姓名，员工只能看自己的那一条。'
     },
     {
       target: '.pub-state',
@@ -2318,7 +2533,7 @@
         wageMatchState.publish=false;
       },
       title: '发布第 1 步 · 标题、月份与数据来源',
-      desc: '先填「工资条标题」（必填）、选「工资月份」；再选数据来源：沿用上月工资条，或导入 xls/xlsx 按「群内昵称」匹配成员。'
+      desc: '输入标题、选择工资月份；数据来源可沿用上月工资条，或上传 Excel / WPS 表格——系统读取第一个工作表，自动识别表头行。'
     },
     {
       target: '.pub-verify',
@@ -2330,7 +2545,7 @@
         status.wagePubStep=2; status.wagePubPage=1; wageDraft.ready=false;
       },
       title: '发布第 2 步 · 核对工资条',
-      desc: '整页核对：顶部提示导入异常的条数（重名或对不上要先手动匹配），中间逐人核对金额与扣款，无误后点「下一步」。'
+      desc: '上传后系统把解析结果以行的形式预览，每行为一个员工的工资条，pc 上可直接在表格里修改。重名或姓名不存在的，导入后会提示处理。'
     },
     {
       target: '.wm-page',
@@ -2345,7 +2560,7 @@
         wageMatchState.open=true; wageMatchState.choices=['',''];
       },
       title: '异常数据 · 前往处理',
-      desc: '核对页点「前往处理」进入这个页面：给重名或找不到的成员逐个指定群成员，保存后异常才清除，未匹配的数据不会上传。'
+      desc: '重名或对不上的，在这里手动配对工资条，或通过 id 配对；所有未匹配数据都可以在这里选择群成员。选好一条就能保存，没选的留着下次处理。'
     },
     {
       target: '.send-table, .v-actions',
@@ -2358,42 +2573,42 @@
         wageMatchState.open=false;
       },
       title: '发布第 3 步 · 发放工资条',
-      desc: '整页是待发放清单：核对人数与金额，可单人发送，也可点底部「全部发送」或「定时发送」。'
+      desc: '核对清单后发放。每人仅收到一条属于自己的工资条，内容独立。'
     },
     {
       target: '.class-relay[data-action="class-relay:g1-1"]',
       place: 'bottom',
       reset: () => { status.wageOpen=''; status.wageSelf=''; status.wagePublish=''; wageMatchState.open=false; status.classType='group'; status.classIndex=0; status.classContent={tab:0,type:'全部',state:'全部',update:'',create:''}; },
       title: '负责人端 · 工资条详情',
-      desc: '点开工资条卡片进入负责人视角：能看到全部 16 位成员，以及每个人的发放与查看状态。'
+      desc: '点工资条卡片的「…」→「查看数据」，可查看这份工资条的发放数据。'
     },
     {
       target: '.wx-stat-row',
       place: 'bottom',
       reset: () => { status.wageOpen='g1-1'; status.wageSelf=''; status.wageFilter='all'; wageView.page=1; },
-      title: '发放状态一眼看清',
-      desc: '全部 / 未发送 / 已查看 / 未查看四格按状态汇总人数，点一下即可筛选明细；被撤回的成员算在「未发送」里，等负责人重新发送。'
+      title: '发放状态',
+      desc: '负责人能看到工资条阅读状态，员工点开工资条，状态更换为已读。四格按状态汇总人数，点一下即可筛选明细；被撤回的算在「未发送」里。'
     },
     {
       target: '@wangfang-rows',
       place: 'left',
       reset: () => { status.wageOpen='g1-1'; status.wageSelf=''; status.wageFilter='all'; wageView.page=1; },
       title: '单条撤回 · 重新发送',
-      desc: '王芳这一行就是例子：撤回后这一行标成「已撤回」，操作列出现「重新发送」；重新发送后原地恢复正常发放，操作列又变回「撤回工资条」，不会另起一条记录。'
+      desc: '可以单条撤回。撤回后这一行标成「已撤回」，点「重新发送」即恢复发放，不会另起一条记录。'
     },
     {
       target: '.wx-batch-status',
       place: 'bottom',
       reset: () => { status.wageOpen='g1-4'; status.wageSelf=''; status.wageFilter='all'; wageView.page=1; },
       title: '整份撤回 · 状态标签',
-      desc: '整份撤回后标题下方标成「已撤回」，成员端全部看不到；工资数据仍在此保留，点「全部重新发送」或单人「重新发送」即回到正常发放，每一条还能先编辑再发。'
+      desc: '发布 24 小时内可以整份撤回，成员端全部看不到；工资数据仍保留，点「全部重新发送」即回到正常发放。'
     },
     {
       target: '.self-form',
       place: 'left',
       reset: () => { status.wageOpen=''; status.wageSelf='g1-6'; status.wagePublish=''; wageMatchState.open=false; },
       title: '员工只看自己的工资条',
-      desc: '八月这条是成员视角：员工只能查看自己的那一份，字段一行两个整齐排布，右侧「管理」是唯一操作入口。'
+      desc: '员工只能查看发给自己的那一条；每人仅收到一条属于自己的工资条，内容独立。'
     }
   ];
   let tourIndex = 0;
